@@ -1,0 +1,13 @@
+﻿# Notes privées (inventaire du compte, discussions, exports)
+notes/
+
+# Configuration locale propre au compte
+config.local.ps1
+
+# Secrets et identifiants
+*.pem
+*.key
+.env
+.env.*
+.aws/
+*credentials*

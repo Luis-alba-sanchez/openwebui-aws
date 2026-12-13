@@ -1,0 +1,49 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListModelsForGateway",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:ListFoundationModels",
+        "bedrock:ListInferenceProfiles",
+        "bedrock:GetInferenceProfile"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "InvokeEuInferenceProfiles",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": [
+        "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/eu.amazon.nova-pro-v1:0",
+        "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/eu.amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/eu.anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+      ]
+    },
+    {
+      "Sid": "InvokeUnderlyingModelsViaEuProfilesOnly",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": [
+        "arn:aws:bedrock:*::foundation-model/amazon.nova-pro-v1:0",
+        "arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+      ],
+      "Condition": {
+        "StringLike": { "bedrock:InferenceProfileArn": "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/eu.*" }
+      }
+    },
+    {
+      "Sid": "InvokeOnDemandModelsInRegion",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": [
+        "arn:aws:bedrock:<REGION>::foundation-model/openai.gpt-oss-20b-1:0",
+        "arn:aws:bedrock:<REGION>::foundation-model/amazon.titan-embed-text-v2:0"
+      ]
+    }
+  ]
+}
