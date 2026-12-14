@@ -1,12 +1,16 @@
 [Unit]
-Description=Backup OpenWebUI data to S3 before shutdown
-DefaultDependencies=no
-Before=shutdown.target reboot.target halt.target
+Description=Sauvegarde Open WebUI vers S3 (execute a l'arret de l'instance)
+# Demarree apres le reseau et Docker => a l'extinction, elle est ARRETEE AVANT eux :
+# la sauvegarde (ExecStop) s'execute pendant que le reseau, IMDS et Docker sont encore disponibles.
+Wants=network-online.target
+After=network-online.target docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/backup-openwebui.sh
-TimeoutStartSec=0
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/bin/backup-openwebui.sh
+TimeoutStopSec=600
 
 [Install]
-WantedBy=shutdown.target reboot.target halt.target
+WantedBy=multi-user.target

@@ -36,6 +36,9 @@ Instance `<INSTANCE_ID>` · région `eu-north-1` · bucket `<BACKUP_BUCKET>` · 
 À faire **instance démarrée**, dans un shell SSM en root. Le rôle de l'instance peut lire `backups/latest/` et `backups/archive/`.
 
 ### 4a. Restaurer la dernière sauvegarde
+
+> **Recommandé depuis le 14/12 :** utiliser `backups/consistent/webui.db` et `backups/consistent/vector_db/chroma.sqlite3`. Ce sont des copies cohérentes et autonomes : **ne pas** restaurer de `-wal`/`-shm` avec elles, et supprimer les `webui.db-wal`/`-shm` présents dans le volume avant de démarrer. La procédure ci-dessous, à partir de `latest/`, reste valable.
+
 ```bash
 docker stop open-webui
 V=/var/lib/docker/volumes/open-webui/_data

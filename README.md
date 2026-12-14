@@ -27,7 +27,7 @@ Détails, étapes de construction et compromis : [docs/architecture.md](docs/arc
 - **IP publique dynamique assumée** : le sous-réseau est public, avec une sortie via l'Internet Gateway (vers SSM, Bedrock et S3). Pas de NAT Gateway (~35 $/mois même éteinte). Le Security Group n'autorise aucune connexion d'administration entrante.
 - **Modèles via Amazon Bedrock** : passerelle [Bedrock Access Gateway](https://github.com/aws-samples/bedrock-access-gateway) (API compatible OpenAI) dans un conteneur, qui utilise le **rôle IAM de l'instance** via IMDSv2. Aucune clé AWS dans l'application. Modèles testés : Amazon Nova Pro, Nova 2 Lite, gpt-oss-20b, Claude Haiku 4.5. Claude demande en plus le formulaire Anthropic « use case details » côté compte.
 - **RAG** : *Connaissances* Open WebUI, embeddings **Amazon Titan Text Embeddings v2** via la passerelle, index Chroma local.
-- **Sauvegarde** : service systemd exécuté avant l'arrêt (`aws s3 sync` du volume Docker), bucket S3 **versionné**, chiffré (SSE-S3), accès public bloqué.
+- **Sauvegarde** : service systemd exécuté à l'arrêt, **avant** Docker et le réseau. Il fait une copie cohérente des bases SQLite (API backup + contrôle d'intégrité) et un `aws s3 sync` du volume, vers un bucket S3 **versionné**, chiffré (SSE-S3), accès public bloqué.
 - **Démarrage/arrêt en un clic** : [scripts/openwebui-manager.ps1](scripts/openwebui-manager.ps1). Il démarre l'EC2, attend SSM, ouvre le tunnel et le navigateur ; il sait aussi arrêter l'instance (ce qui déclenche la sauvegarde) et afficher le statut.
 - **Petite instance** : `t4g.small` Graviton (2 vCPU, 2 Gio) + 2 Gio de swap.
 
@@ -70,7 +70,8 @@ sudo bash scripts/ec2/install-gateway.sh   # passerelle Bedrock + swap (idempote
 │   ├── architecture.md         # schéma, étapes de construction, choix et compromis (SAA-C03)
 │   ├── runbook.md              # démarrer, vérifier, arrêter, restaurer, dépanner
 │   ├── passerelle-bedrock.md   # passerelle IAM : choix, tests, configuration d'Open WebUI
-│   └── demo.md                 # scénario de démonstration de 10 min
+│   ├── demo.md                 # scénario de démonstration de 10 min
+│   └── ameliorations.md        # revue critique : statut des 10 points et procédures console
 ├── iam/                        # politiques JSON (en place et recommandées)
 └── scripts/
     ├── openwebui-manager.ps1   # gestion on/off + tunnel SSM
@@ -81,7 +82,7 @@ sudo bash scripts/ec2/install-gateway.sh   # passerelle Bedrock + swap (idempote
 ## Limites connues
 
 - **Une seule instance, une seule AZ, un seul utilisateur** : pas de haute disponibilité.
-- **RPO = dernier arrêt propre** : en cas de crash, les modifications depuis le dernier arrêt sont perdues. La base SQLite est copiée à chaud par `aws s3 sync`.
+- **RPO = dernier arrêt propre** : en cas de crash, les modifications depuis le dernier arrêt sont perdues. Depuis le 14/12, la sauvegarde produit aussi une copie cohérente et vérifiée des bases SQLite (`backups/consistent/`).
 - La sauvegarde inclut ~2 Gio de caches de modèles qui pourraient être exclus.
 - Le rôle de l'instance a encore `AmazonBedrockFullAccess` : une [politique de moindre privilège](iam/role-ec2-bedrock-least-privilege.json) est proposée, mais pas encore appliquée.
 - Volume EBS non chiffré. Image Open WebUI sur le tag `main` (non figée).
@@ -91,7 +92,7 @@ sudo bash scripts/ec2/install-gateway.sh   # passerelle Bedrock + swap (idempote
 ## Pistes d'amélioration
 
 - Infrastructure as Code (CloudFormation ou Terraform) dans `infra/`.
-- Sauvegarde cohérente (`sqlite3 .backup`) et périodique (timer systemd), exclusion des caches, règle lifecycle S3 sur les versions non courantes, AWS Backup pour l'EBS.
+- Sauvegarde périodique (timer systemd) en plus de l'arrêt, exclusion des caches, règle lifecycle S3 sur les versions non courantes, AWS Backup pour l'EBS (voir [docs/ameliorations.md](docs/ameliorations.md)).
 - Politiques IAM de moindre privilège ([iam/](iam/)), chiffrement EBS, budget AWS avec alerte.
 - Version multi-utilisateurs : ALB + HTTPS (ACM) + Cognito/OIDC, RDS PostgreSQL, sous-réseaux privés + VPC endpoints.
 

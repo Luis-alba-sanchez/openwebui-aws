@@ -1,0 +1,3 @@
+# À copier en /etc/openwebui-backup.conf sur l'instance
+BUCKET_NAME=<BACKUP_BUCKET>
+REGION=eu-north-1

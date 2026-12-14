@@ -36,8 +36,34 @@ function Get-EC2Status {
     return $status
 }
 
+function Get-OpenWebUIHealth {
+    # Interroge /health sur l'instance via SSM Run Command ; renvoie le code HTTP (ou "000")
+    $cmdId = aws ssm send-command --instance-ids $InstanceId --region $Region --document-name AWS-RunShellScript `
+        --parameters 'commands=curl -sf --max-time 5 http://localhost:8080/health >/dev/null && echo 200 || echo 000' `
+        --query Command.CommandId --output text 2>$null
+    if (-not $cmdId) { return "000" }
+    for ($i = 0; $i -lt 10; $i++) {
+        Start-Sleep -Seconds 2
+        $st = aws ssm get-command-invocation --command-id $cmdId --instance-id $InstanceId --region $Region --query Status --output text 2>$null
+        if ($st -in 'Success', 'Failed', 'Cancelled', 'TimedOut') { break }
+    }
+    $out = aws ssm get-command-invocation --command-id $cmdId --instance-id $InstanceId --region $Region --query StandardOutputContent --output text 2>$null
+    if ($out) { return $out.Trim() } else { return "000" }
+}
+
+function Wait-OpenWebUIHealthy([int]$TimeoutSeconds = 180) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $code = Get-OpenWebUIHealth
+        if ($code -eq "200") { return $true }
+        Write-Host "  Open WebUI pas encore pret (HTTP $code)..." -ForegroundColor Gray
+        Start-Sleep -Seconds 5
+    }
+    return $false
+}
+
 function Start-OpenWebUI {
-    Write-Host "`n[1/3] Verification de l'etat de l'instance EC2..." -ForegroundColor Yellow
+    Write-Host "`n[1/4] Verification de l'etat de l'instance EC2..." -ForegroundColor Yellow
     $state = Get-EC2Status
 
     if ($state -ne "running") {
@@ -51,7 +77,7 @@ function Start-OpenWebUI {
         Write-Host " L'instance EC2 est deja 'running'." -ForegroundColor Green
     }
 
-    Write-Host "`n[2/3] Attente de la connexion de l'agent SSM..." -ForegroundColor Yellow
+    Write-Host "`n[2/4] Attente de la connexion de l'agent SSM..." -ForegroundColor Yellow
     $ssmConnected = $false
     $retryCount = 0
     $maxRetries = 15
@@ -74,8 +100,14 @@ function Start-OpenWebUI {
         return
     }
 
-    Write-Host "`n[3/3] Ouverture automatique du navigateur sur http://localhost:$LocalPort dans 3 secondes..." -ForegroundColor Yellow
-    Start-Sleep -Seconds 3
+    Write-Host "`n[3/4] Attente du demarrage d'Open WebUI (health check via SSM, 3 min max)..." -ForegroundColor Yellow
+    if (Wait-OpenWebUIHealthy -TimeoutSeconds 180) {
+        Write-Host " Open WebUI repond (HTTP 200) !" -ForegroundColor Green
+    } else {
+        Write-Host "[ATTENTION] Open WebUI ne repond pas encore. Le tunnel est lance quand meme : rafraichissez la page dans une minute." -ForegroundColor Red
+    }
+
+    Write-Host "`n[4/4] Ouverture du navigateur sur http://localhost:$LocalPort ..." -ForegroundColor Yellow
     Start-Process "http://localhost:$LocalPort"
 
     Write-Host "`n==================================================" -ForegroundColor Cyan
@@ -108,6 +140,7 @@ function Show-Status {
     Write-Host "----------------------------------------"
     Write-Host " Statut EC2  : $state" -ForegroundColor Cyan
     Write-Host " Statut SSM  : $(if ($ssmStatus) { $ssmStatus } else { 'Offline' })" -ForegroundColor Cyan
+    if ($ssmStatus -eq "Online") { Write-Host " Open WebUI  : HTTP $(Get-OpenWebUIHealth)" -ForegroundColor Cyan }
     Write-Host "----------------------------------------"
 }
 
